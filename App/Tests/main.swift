@@ -26,4 +26,9 @@ for lists in [1, 2] {
     assert(p[0xD20D]?.current == 0x0001_007D)
 }
 assert(parsePropInfo(dataset(enumLists: 2).dropLast()) == nil, "truncated data must fail")
+// DeviceInfo: version, vendor ext ID + version, desc "AB", functional mode, ops [0x1001, 0x9201], then more fields
+var info: [UInt8] = le(UInt16(100)) + le(UInt32(0x11)) + le(UInt16(100)) + [3] + le(UInt16(65)) + le(UInt16(66)) + le(UInt16(0))
+info += le(UInt16(0)) + le(UInt32(2)) + le(UInt16(0x1001)) + le(UInt16(0x9201)) + le(UInt32(0))
+assert(supportedOperations(Data(info)) == [0x1001, 0x9201])
+assert(supportedOperations(Data(info.prefix(20))) == nil, "truncated op list must fail")
 print("PropInfo self-check passed")

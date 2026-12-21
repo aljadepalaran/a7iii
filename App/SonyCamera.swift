@@ -21,6 +21,9 @@ final class SonyCamera: NSObject {
     var onFrame: (PlatformImage) -> Void = { _ in }
     /// No camera on USB or Wi-Fi at launch. We check once and don't rescan: the user reconnects and reopens.
     var onNotFound: () -> Void = {}
+    /// Camera found, but its USB Connection setting doesn't allow remote control.
+    var onWrongMode: (String) -> Void = { _ in }
+    static let wrongModeMessage = "The camera's USB Connection is set to Mass Storage or MTP, which only allows importing photos. For live view, set Setup → USB Connection to PC Remote, then reconnect the cable."
 
     /// shortcut: fixed address of the camera's own Wi-Fi network (Wi-Fi Direct). SSDP discovery would find it on
     /// other networks too, but iOS needs Apple's multicast entitlement for that.
@@ -31,6 +34,8 @@ final class SonyCamera: NSObject {
     private var wifi: PTPIPSession?
     private var wifiFailed = false
     private var detectDeadlinePassed = false
+    private var stopped = false
+    private var wrongMode = false
     private var loop: Task<Void, Never>?
     private var transactionID: UInt32 = 0
     private var props: [UInt16: PropInfo] = [:]
@@ -56,6 +61,7 @@ final class SonyCamera: NSObject {
 
     /// Tries USB and Wi-Fi once, in parallel. The first to connect wins.
     private func detect() {
+        guard !stopped else { return }
         onStatus("Looking for camera…")
         browser.start()
         Task {
@@ -64,7 +70,7 @@ final class SonyCamera: NSObject {
                 try await session.open(host: Self.wifiHost) {
                     self.onStatus("Approve this device on the camera (pairing prompt).")
                 }
-                guard camera == nil, loop == nil else { return session.close() }  // USB already won
+                guard !stopped, camera == nil, loop == nil else { return session.close() }  // USB already won
                 wifi = session
                 browser.stop()
                 onStatus("Connected over Wi-Fi, authenticating…")
@@ -82,13 +88,15 @@ final class SonyCamera: NSObject {
     }
 
     private func reportIfNotFound() {
-        guard detectDeadlinePassed, wifiFailed, camera == nil else { return }
+        guard detectDeadlinePassed, wifiFailed, camera == nil, !wrongMode, !stopped else { return }
         browser.stop()
         onStatus("No camera found.")
         onNotFound()
     }
 
     func stop() {
+        stopped = true
+        browser.stop()
         loop?.cancel()
         camera?.requestCloseSession()
         wifi?.close()
@@ -102,27 +110,10 @@ final class SonyCamera: NSObject {
     private func send(_ op: UInt16, _ params: [UInt32] = [], data: Data? = nil) async throws -> Data {
         let (code, inData): (UInt16, Data)
         if let wifi { (code, inData) = try await wifi.send(op, params, data: data) }
-        else if let camera { (code, inData) = try await sendUSB(camera, op, params, data: data) }
+        else if let camera { transactionID &+= 1; (code, inData) = try await camera.sendPTP(op, params, data: data, transactionID: transactionID) }
         else { throw PTPError(op: op, code: 0) }
         guard code == 0x2001 else { throw PTPError(op: op, code: code) }
         return inData
-    }
-
-    private func sendUSB(_ camera: ICCameraDevice, _ op: UInt16, _ params: [UInt32], data: Data?) async throws -> (UInt16, Data) {
-        transactionID &+= 1
-        var cmd = Data()
-        cmd.le(UInt32(12 + 4 * params.count)); cmd.le(UInt16(1)); cmd.le(op); cmd.le(transactionID)
-        params.forEach { cmd.le($0) }
-
-        let (inData, response): (Data, Data) = try await withCheckedThrowingContinuation { c in
-            camera.requestSendPTPCommand(cmd, outData: data) { inData, response, error in
-                if let error { c.resume(throwing: error) } else { c.resume(returning: (inData, response)) }
-            }
-        }
-        let code = response.count >= 8 ? UInt16(response[6]) | UInt16(response[7]) << 8 : 0
-        // Strip a data-container header if ImageCaptureCore left one on (length matches, type 2).
-        if inData.count >= 12, Reader(inData).peekU32() == inData.count, inData[4] == 2 { return (code, inData.dropFirst(12)) }
-        return (code, inData)
     }
 
     private func control(_ code: UInt16, _ value: UInt16) async throws {
@@ -134,6 +125,10 @@ final class SonyCamera: NSObject {
 
     private func run() async {
         do {
+            // Sony lists SDIO_Connect only in PC Remote mode; in MTP mode the handshake below would just fail.
+            if camera != nil, let ops = (try? await send(0x1001)).flatMap(supportedOperations), !ops.contains(0x9201) {
+                return reportWrongMode()
+            }
             onStatus("Authenticating…")
             try await send(0x9201, [1, 0, 0])  // SDIO_Connect phase 1
             try await send(0x9201, [2, 0, 0])  // phase 2
@@ -150,27 +145,34 @@ final class SonyCamera: NSObject {
             var lastPoll = Date.distantPast
             var liveViewInfoFetched = false
             while !Task.isCancelled {
-                if Date().timeIntervalSince(lastPoll) > 1 {
-                    lastPoll = Date()
-                    if let p = parsePropInfo(try await send(0x9209)) { props = p }  // SDIO_GetAllExtDevicePropInfo
-                    onStatus(statusLine())
-                    try await downloadPendingFiles()
-                }
-                if shootRequested {
-                    shootRequested = false
-                    try await takePhoto()
-                    lastPoll = .distantPast
-                }
-                if props[0xD221]?.current == 1 {  // Live View Status: enabled
-                    if !liveViewInfoFetched {  // doc: GetObjectInfo on the live-view handle once only
-                        liveViewInfoFetched = (try? await send(0x1008, [0xFFFF_C002])) != nil
+                do {
+                    if Date().timeIntervalSince(lastPoll) > 1 {
+                        lastPoll = Date()
+                        if let p = parsePropInfo(try await send(0x9209)) { props = p }  // SDIO_GetAllExtDevicePropInfo
+                        onStatus(statusLine())
+                        try await downloadPendingFiles()
                     }
-                    if let frame = try? await send(0x1009, [0xFFFF_C002]), let img = liveViewImage(frame) {
-                        onFrame(img)
+                    if shootRequested {
+                        shootRequested = false
+                        try await takePhoto()
+                        lastPoll = .distantPast
                     }
-                    try await Task.sleep(for: .milliseconds(34))  // doc: max 30 fps
-                } else {
-                    try await Task.sleep(for: .milliseconds(200))
+                    if props[0xD221]?.current == 1 {  // Live View Status: enabled
+                        if !liveViewInfoFetched {  // doc: GetObjectInfo on the live-view handle once only
+                            liveViewInfoFetched = (try? await send(0x1008, [0xFFFF_C002])) != nil
+                        }
+                        if let frame = try? await send(0x1009, [0xFFFF_C002]), let img = liveViewImage(frame) {
+                            onFrame(img)
+                        }
+                        try await Task.sleep(for: .milliseconds(34))  // doc: max 30 fps
+                    } else {
+                        try await Task.sleep(for: .milliseconds(200))
+                    }
+                } catch let error as PTPError {
+                    // The camera answered but refused, e.g. Device_Busy while it writes a shot taken on the body.
+                    // Only a lost connection (didRemove, Wi-Fi error) should end the session, so retry.
+                    onStatus("Camera busy (\(error)), retrying…")
+                    try await Task.sleep(for: .milliseconds(500))
                 }
             }
         } catch is CancellationError {
@@ -229,7 +231,7 @@ final class SonyCamera: NSObject {
 
     #if os(iOS)
     /// Returns nil on success, else why it failed. nonisolated: Photos runs the change block off the main thread.
-    nonisolated private static func saveToPhotos(_ file: Data, name: String) async -> String? {
+    nonisolated static func saveToPhotos(_ file: Data, name: String) async -> String? {
         let auth = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard auth == .authorized || auth == .limited else { return "no access, allow it in Settings → A7iii → Photos" }
         do {
@@ -263,8 +265,14 @@ final class SonyCamera: NSObject {
         return parts.joined(separator: " · ")
     }
 
+    private func reportWrongMode() {
+        wrongMode = true
+        onStatus(Self.wrongModeMessage)
+        onWrongMode(Self.wrongModeMessage)
+    }
+
     private func beginIfNeeded() {
-        guard loop == nil, camera != nil, wifi == nil else { return }
+        guard !stopped, loop == nil, camera != nil, wifi == nil else { return }
         loop = Task { await run() }
     }
 }
@@ -274,6 +282,7 @@ extension SonyCamera: @preconcurrency ICDeviceBrowserDelegate, @preconcurrency I
     func deviceBrowser(_ browser: ICDeviceBrowser, didAdd device: ICDevice, moreComing: Bool) {
         // 0x054C = Sony. Skips iPhones and other cameras that also appear here.
         guard camera == nil, wifi == nil, let cam = device as? ICCameraDevice, cam.usbVendorID == 0x054C else { return }
+        if cam.transportType == ICDeviceTransport.transportTypeMassStorage.rawValue { return reportWrongMode() }
         camera = cam
         cam.delegate = self
         onStatus("Found \(cam.name ?? "Sony camera"), opening session…")
@@ -305,6 +314,26 @@ extension SonyCamera: @preconcurrency ICDeviceBrowserDelegate, @preconcurrency I
     func cameraDevice(_ camera: ICCameraDevice, didReceivePTPEvent eventData: Data) {}  // we poll instead (doc rule 2)
     func cameraDeviceDidRemoveAccessRestriction(_ device: ICDevice) {}
     func cameraDeviceDidEnableAccessRestriction(_ device: ICDevice) {}
+}
+
+@MainActor  // as before the move: ImageCaptureCore is driven from the main thread
+extension ICCameraDevice {
+    /// One PTP transaction over USB (ImageCaptureCore owns the session). Returns (response code, data-in payload).
+    func sendPTP(_ op: UInt16, _ params: [UInt32] = [], data: Data? = nil, transactionID: UInt32) async throws -> (UInt16, Data) {
+        var cmd = Data()
+        cmd.le(UInt32(12 + 4 * params.count)); cmd.le(UInt16(1)); cmd.le(op); cmd.le(transactionID)
+        params.forEach { cmd.le($0) }
+
+        let (inData, response): (Data, Data) = try await withCheckedThrowingContinuation { c in
+            requestSendPTPCommand(cmd, outData: data) { inData, response, error in
+                if let error { c.resume(throwing: error) } else { c.resume(returning: (inData, response)) }
+            }
+        }
+        let code = response.count >= 8 ? UInt16(response[6]) | UInt16(response[7]) << 8 : 0
+        // Strip a data-container header if ImageCaptureCore left one on (length matches, type 2).
+        if inData.count >= 12, Reader(inData).peekU32() == inData.count, inData[4] == 2 { return (code, inData.dropFirst(12)) }
+        return (code, inData)
+    }
 }
 
 extension Data {

@@ -49,6 +49,20 @@ private func parsePropInfo(_ d: Data, enumLists: Int) -> [UInt16: PropInfo]? {
     return r.atEnd ? out : nil
 }
 
+/// OperationsSupported from a PTP DeviceInfo dataset (GetDeviceInfo 0x1001). nil if malformed.
+/// Sony lists SDIO_Connect (0x9201) only when USB Connection = PC Remote, which is how we tell it from MTP.
+func supportedOperations(_ d: Data) -> Set<UInt16>? {
+    var r = Reader(d)
+    // StandardVersion, VendorExtensionID, VendorExtensionVersion, VendorExtensionDesc (PTP string), FunctionalMode
+    guard r.skip(2 + 4 + 2), let chars = r.int(1), r.skip(Int(chars) * 2 + 2), let count = r.int(4) else { return nil }
+    var ops = Set<UInt16>()
+    for _ in 0..<count {
+        guard let op = r.int(2) else { return nil }
+        ops.insert(UInt16(op))
+    }
+    return ops
+}
+
 private func intSize(_ type: UInt16) -> Int { [1, 1, 2, 2, 4, 4, 8, 8, 16, 16][Int(type) - 1] }
 
 /// Little-endian reader over Data.

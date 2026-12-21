@@ -11,6 +11,8 @@
 		A7000000000000000000B002 /* SonyCamera.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7000000000000000000F002 /* SonyCamera.swift */; };
 		A7000000000000000000B003 /* PropInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7000000000000000000F003 /* PropInfo.swift */; };
 		A7000000000000000000B004 /* PTPIP.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7000000000000000000F005 /* PTPIP.swift */; };
+		A7000000000000000000B005 /* ImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7000000000000000000F006 /* ImportView.swift */; };
+		A7000000000000000000B006 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A7000000000000000000F007 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -18,7 +20,9 @@
 		A7000000000000000000F002 /* SonyCamera.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SonyCamera.swift; path = ../App/SonyCamera.swift; sourceTree = SOURCE_ROOT; };
 		A7000000000000000000F003 /* PropInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PropInfo.swift; path = ../App/PropInfo.swift; sourceTree = SOURCE_ROOT; };
 		A7000000000000000000F005 /* PTPIP.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PTPIP.swift; path = ../App/PTPIP.swift; sourceTree = SOURCE_ROOT; };
+		A7000000000000000000F006 /* ImportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportView.swift; sourceTree = "<group>"; };
 		A7000000000000000000F004 /* A7iii.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = A7iii.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A7000000000000000000F007 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -36,6 +40,8 @@
 			isa = PBXGroup;
 			children = (
 				A7000000000000000000F001 /* A7iiiApp.swift */,
+				A7000000000000000000F006 /* ImportView.swift */,
+				A7000000000000000000F007 /* Assets.xcassets */,
 				A7000000000000000000E003 /* Shared */,
 				A7000000000000000000E002 /* Products */,
 			);
@@ -68,6 +74,7 @@
 			buildPhases = (
 				A7000000000000000000D001 /* Sources */,
 				A7000000000000000000D002 /* Frameworks */,
+				A7000000000000000000D003 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -106,6 +113,17 @@
 		};
 /* End PBXProject section */
 
+/* Begin PBXResourcesBuildPhase section */
+		A7000000000000000000D003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A7000000000000000000B006 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		A7000000000000000000D001 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
@@ -115,6 +133,7 @@
 				A7000000000000000000B002 /* SonyCamera.swift in Sources */,
 				A7000000000000000000B003 /* PropInfo.swift in Sources */,
 				A7000000000000000000B004 /* PTPIP.swift in Sources */,
+				A7000000000000000000B005 /* ImportView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -156,10 +175,12 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = VVRDYJZ8QG;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = A7iii;
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Connects to your Sony camera over its Wi-Fi network to show live view.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Connects to your Sony camera over USB to show its live view.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Lists the photos on your camera's memory cards so you can import them.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Saves the photos you take with the camera to your Photos library.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -185,10 +206,12 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = VVRDYJZ8QG;
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_CFBundleDisplayName = A7iii;
 				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Connects to your Sony camera over its Wi-Fi network to show live view.";
 				INFOPLIST_KEY_NSCameraUsageDescription = "Connects to your Sony camera over USB to show its live view.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Lists the photos on your camera's memory cards so you can import them.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Saves the photos you take with the camera to your Photos library.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;

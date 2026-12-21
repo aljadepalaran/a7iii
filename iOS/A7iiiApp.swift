@@ -1,41 +1,74 @@
 import SwiftUI
 
-/// iOS live view: checks once at launch for the Sony camera on USB or on the camera's Wi-Fi, then shows its live view.
+enum Screen { case liveView, cameraRemote, importPhotos }
+
+/// Menu first; each screen connects to the camera only when it opens, and disconnects when it closes.
 @main
 struct A7iiiApp: App {
-    @State private var model = LiveViewModel()
-
     var body: some Scene {
         WindowGroup {
-            ZStack(alignment: .bottom) {
-                Color.black.ignoresSafeArea()
-                if model.notFound {
-                    NoCameraView()
-                } else {
-                    if let image = model.image {
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFit()
-                            .accessibilityLabel("Camera live view")
+            NavigationStack {
+                List {
+                    NavigationLink(value: Screen.liveView) { Label("Live View", systemImage: "camera.viewfinder") }
+                    NavigationLink(value: Screen.cameraRemote) { Label("Camera Remote", systemImage: "camera.badge.ellipsis") }
+                    NavigationLink(value: Screen.importPhotos) { Label("Import Photos", systemImage: "square.and.arrow.down") }
+                }
+                .navigationTitle("A7iii")
+                .navigationDestination(for: Screen.self) { screen in
+                    switch screen {
+                    case .liveView: LiveView()
+                    case .cameraRemote:
+                        ContentUnavailableView("Under Construction", systemImage: "hammer",
+                                               description: Text("Camera Remote isn't ready yet."))
+                            .navigationTitle("Camera Remote")
+                    case .importPhotos: ImportView()
                     }
-                    HStack {
-                        Text(model.status)
-                            .font(.footnote)
-                            .foregroundStyle(.white)
-                            .padding(8)
-                            .background(.black.opacity(0.6), in: .rect(cornerRadius: 8))
-                        // shortcut: photos-redirect:// is Photos' undocumented URL scheme; drop the button if it stops working.
-                        Link(destination: URL(string: "photos-redirect://")!) {
-                            Label("Open Photos", systemImage: "photo.on.rectangle")
-                        }
-                        .buttonStyle(.borderedProminent)
-                    }
-                    .padding()
                 }
             }
-            .persistentSystemOverlays(.hidden)
-            .task { model.start() }
+            .preferredColorScheme(.dark)
         }
+    }
+}
+
+/// Live view: looks for the camera on USB or on the camera's Wi-Fi, then shows its live view and settings.
+struct LiveView: View {
+    @State private var model = LiveViewModel()
+
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            Color.black.ignoresSafeArea()
+            if let problem = model.problem {
+                ContentUnavailableView("Wrong USB mode", systemImage: "cable.connector", description: Text(problem))
+            } else if model.notFound {
+                NoCameraView()
+            } else {
+                if let image = model.image {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxHeight: .infinity)
+                        .accessibilityLabel("Camera live view")
+                }
+                HStack {
+                    Text(model.status)
+                        .font(.footnote)
+                        .foregroundStyle(.white)
+                        .padding(8)
+                        .background(.black.opacity(0.6), in: .rect(cornerRadius: 8))
+                    // shortcut: photos-redirect:// is Photos' undocumented URL scheme; drop the button if it stops working.
+                    Link(destination: URL(string: "photos-redirect://")!) {
+                        Label("Open Photos", systemImage: "photo.on.rectangle")
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+                .padding()
+            }
+        }
+        .navigationTitle("Live View")
+        .navigationBarTitleDisplayMode(.inline)
+        .persistentSystemOverlays(.hidden)
+        .task { model.start() }
+        .onDisappear { model.stop() }
     }
 }
 
@@ -44,13 +77,12 @@ struct NoCameraView: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("No camera connected")
                 .font(.title2.bold())
-            Text("1. Close this app (swipe it away in the app switcher).")
             VStack(alignment: .leading, spacing: 6) {
-                Text("2. Connect the camera, either:")
+                Text("1. Connect the camera, either:")
                 Text("• **USB:** plug in the cable and set the camera's USB Connection to PC Remote.")
-                Text("• **Wi-Fi:** turn on the camera's PC Remote over Wi-Fi Direct, then join the camera's network in Settings → Wi-Fi. The first time, approve this phone on the camera.")
+                Text("• **Wi-Fi:** turn on the camera's PC Remote over Wi-Fi Direct, then join the camera's network in Settings → Wi-Fi. The first time, approve this device on the camera.")
             }
-            Text("3. Open this app again.")
+            Text("2. Go back and open Live View again.")
         }
         .foregroundStyle(.white)
         .padding(24)
@@ -63,6 +95,7 @@ final class LiveViewModel {
     var image: UIImage?
     var status = ""
     var notFound = false
+    var problem: String?
     private let camera = SonyCamera()
     private var started = false
 
@@ -72,6 +105,9 @@ final class LiveViewModel {
         camera.onStatus = { [weak self] in self?.status = $0 }
         camera.onFrame = { [weak self] in self?.image = $0 }
         camera.onNotFound = { [weak self] in self?.notFound = true }
+        camera.onWrongMode = { [weak self] in self?.problem = $0 }
         camera.start()
     }
+
+    func stop() { camera.stop() }
 }
