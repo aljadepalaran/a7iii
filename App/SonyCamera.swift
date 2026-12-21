@@ -1,5 +1,6 @@
 #if os(iOS)
 import UIKit
+import Photos
 typealias PlatformImage = UIImage
 #else
 import AppKit
@@ -200,14 +201,49 @@ final class SonyCamera: NSObject {
     /// If the camera saves to PC, captured files queue up (Shooting File Info 0xD215) until fetched.
     private func downloadPendingFiles() async throws {
         guard let pending = props[0xD215]?.current, pending != 0 else { return }
+        let info = try await send(0x1008, [0xFFFF_C001])  // GetObjectInfo first: without it the camera sends 0 bytes
         let file = try await send(0x1009, [0xFFFF_C001])  // GetObject: first pending file
-        let dir = URL.picturesDirectory.appending(path: "A7iii")  // macOS: ~/Pictures; iOS: the app container
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        guard !file.isEmpty else {
+            var r = Reader(info); _ = r.int(4); _ = r.int(4)  // skip StorageID, format + protection
+            onStatus("Camera sent an empty file (it reported \(r.int(4).map(String.init) ?? "?") bytes)")
+            return
+        }
         let ext = file.starts(with: [0xFF, 0xD8]) ? "jpg" : "arw"
-        let url = dir.appending(path: "A7iii-\(Int(Date().timeIntervalSince1970 * 1000)).\(ext)")
+        let name = "A7iii-\(Int(Date().timeIntervalSince1970 * 1000)).\(ext)"
+        #if os(iOS)
+        guard let photosError = await Self.saveToPhotos(file, name: name) else { onStatus("Saved \(name) to Photos"); return }
+        // Fallback so the photo isn't lost. iOS apps can't write to Pictures; Documents is theirs.
+        let dir = URL.documentsDirectory
+        #else
+        let dir = URL.picturesDirectory.appending(path: "A7iii")
+        #endif
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let url = dir.appending(path: name)
         try file.write(to: url)
+        #if os(iOS)
+        onStatus("Photos failed (\(photosError)); saved \(name) in the app")
+        #else
         onStatus("Saved \(url.path)")
+        #endif
     }
+
+    #if os(iOS)
+    /// Returns nil on success, else why it failed. nonisolated: Photos runs the change block off the main thread.
+    nonisolated private static func saveToPhotos(_ file: Data, name: String) async -> String? {
+        let auth = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        guard auth == .authorized || auth == .limited else { return "no access, allow it in Settings → A7iii → Photos" }
+        do {
+            try await PHPhotoLibrary.shared().performChanges {
+                let options = PHAssetResourceCreationOptions()
+                options.originalFilename = name
+                PHAssetCreationRequest.forAsset().addResource(with: .photo, data: file, options: options)
+            }
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+    }
+    #endif
 
     private func statusLine() -> String {
         func v(_ code: UInt16) -> Int64? { props[code].flatMap { $0.isEnabled == 0 ? nil : $0.current } }

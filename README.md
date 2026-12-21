@@ -26,3 +26,5 @@ It shares `App/SonyCamera.swift`, `App/PTPIP.swift` and `App/PropInfo.swift` wit
 2. Connect the camera first: USB (USB-C cable, or Lightning to USB Camera Adapter; USB Connection = PC Remote),
    or Wi-Fi (camera PC Remote over Wi-Fi Direct, then join its network in Settings → Wi-Fi).
 3. Run on your iPhone or iPad. Allow camera and local network access when asked; the first Wi-Fi connection must be approved on the camera.
+
+Photos the camera sends to the device are saved to the Photos app (allow access when asked; if refused, they stay inside the app). "Open Photos" jumps to the Photos app.

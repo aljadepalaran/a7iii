@@ -18,12 +18,19 @@ struct A7iiiApp: App {
                             .scaledToFit()
                             .accessibilityLabel("Camera live view")
                     }
-                    Text(model.status)
-                        .font(.footnote)
-                        .foregroundStyle(.white)
-                        .padding(8)
-                        .background(.black.opacity(0.6), in: .rect(cornerRadius: 8))
-                        .padding()
+                    HStack {
+                        Text(model.status)
+                            .font(.footnote)
+                            .foregroundStyle(.white)
+                            .padding(8)
+                            .background(.black.opacity(0.6), in: .rect(cornerRadius: 8))
+                        // shortcut: photos-redirect:// is Photos' undocumented URL scheme; drop the button if it stops working.
+                        Link(destination: URL(string: "photos-redirect://")!) {
+                            Label("Open Photos", systemImage: "photo.on.rectangle")
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                    .padding()
                 }
             }
             .persistentSystemOverlays(.hidden)
