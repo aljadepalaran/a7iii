@@ -20,7 +20,9 @@ If the camera saves to the PC (Still Img. Save Dest. = PC only, or PC + camera),
 `iOS/A7iii.xcodeproj`: opens on a menu; nothing connects to the camera until you pick a screen, and leaving it disconnects.
 - **Live View** (`iOS/A7iiiApp.swift`): looks for the camera on USB or on the camera's Wi-Fi (PTP-IP to 192.168.122.1:15740)
   and shows live view with the camera's settings at the bottom. Needs USB Connection = PC Remote; it says so if the camera is in Mass Storage or MTP.
-- **Camera Remote**: under construction.
+- **Camera Remote** (`iOS/CameraRemoteView.swift`): iPad only, same connection as Live View; the controls appear once the camera is connected. Changes shutter, aperture, ISO, exposure compensation,
+  white balance and focus mode, sets the focus point and takes photos. The choices are the lists the camera reports, so they follow the lens and mode.
+  Tapping the focus point only works if the camera lists AF Area Position (0xD2DC); shots left and the M-mode meter show "--" if it doesn't report them.
 - **Import Photos** (`iOS/ImportView.swift`): USB only. Lists the photos on each memory card (pick the card at the top), select and import to Photos.
   Needs USB Connection = Mass Storage or MTP; it says so if the camera is in PC Remote.
 It shares `App/SonyCamera.swift`, `App/PTPIP.swift` and `App/PropInfo.swift` with the Mac app (which detects the same way). Needs iOS 17+ and Xcode.

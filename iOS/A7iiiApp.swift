@@ -40,10 +40,7 @@ struct MenuView: View {
             .navigationDestination(for: Screen.self) { screen in
                 switch screen {
                 case .liveView: LiveView()
-                case .cameraRemote:
-                    ContentUnavailableView("Under Construction", systemImage: "hammer",
-                                           description: Text("Camera Remote isn't ready yet."))
-                        .navigationTitle("Camera Remote")
+                case .cameraRemote: CameraRemoteView()
                 case .importPhotos: ImportView()
                 }
             }
@@ -110,7 +107,7 @@ struct LiveView: View {
             if let problem = model.problem {
                 ContentUnavailableView("Wrong USB mode", systemImage: "cable.connector", description: Text(problem))
             } else if model.notFound {
-                NoCameraView()
+                NoCameraView(message: model.status)
             } else {
                 if let image = model.image {
                     Image(uiImage: image)
@@ -143,16 +140,19 @@ struct LiveView: View {
 }
 
 struct NoCameraView: View {
+    let message: String  // what went wrong
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("No camera connected")
                 .font(.title2.bold())
+            Text(message).foregroundStyle(.orange)
             VStack(alignment: .leading, spacing: 6) {
                 Text("1. Connect the camera, either:")
                 Text("• **USB:** plug in the cable and set the camera's USB Connection to PC Remote.")
                 Text("• **Wi-Fi:** turn on the camera's PC Remote over Wi-Fi Direct, then join the camera's network in Settings → Wi-Fi. The first time, approve this device on the camera.")
             }
-            Text("2. Go back and open Live View again.")
+            Text("2. Go back and open this screen again.")
         }
         .foregroundStyle(.white)
         .padding(24)
@@ -166,6 +166,7 @@ final class LiveViewModel {
     var status = ""
     var notFound = false
     var problem: String?
+    var props: [UInt16: PropInfo] = [:]  // empty until the camera is connected
     private let camera = SonyCamera()
     private var started = false
 
@@ -174,10 +175,17 @@ final class LiveViewModel {
         started = true
         camera.onStatus = { [weak self] in self?.status = $0 }
         camera.onFrame = { [weak self] in self?.image = $0 }
+        camera.onProps = { [weak self] in self?.props = $0 }
         camera.onNotFound = { [weak self] in self?.notFound = true }
         camera.onWrongMode = { [weak self] in self?.problem = $0 }
         camera.start()
     }
 
     func stop() { camera.stop() }
+
+    // Camera Remote
+    func set(_ code: UInt16, to value: Int64) { camera.set(code, to: value) }
+    func shoot() { camera.shoot() }
+    var canSetFocusPoint: Bool { !props.isEmpty && camera.canSetFocusPoint }
+    func setFocusPoint(_ point: UnitPoint) { camera.setFocusPoint(x: point.x, y: point.y) }
 }

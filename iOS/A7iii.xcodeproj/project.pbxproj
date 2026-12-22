@@ -12,6 +12,7 @@
 		A7000000000000000000B003 /* PropInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7000000000000000000F003 /* PropInfo.swift */; };
 		A7000000000000000000B004 /* PTPIP.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7000000000000000000F005 /* PTPIP.swift */; };
 		A7000000000000000000B005 /* ImportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7000000000000000000F006 /* ImportView.swift */; };
+		A7000000000000000000B007 /* CameraRemoteView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7000000000000000000F008 /* CameraRemoteView.swift */; };
 		A7000000000000000000B006 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A7000000000000000000F007 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
 
@@ -21,6 +22,7 @@
 		A7000000000000000000F003 /* PropInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PropInfo.swift; path = ../App/PropInfo.swift; sourceTree = SOURCE_ROOT; };
 		A7000000000000000000F005 /* PTPIP.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PTPIP.swift; path = ../App/PTPIP.swift; sourceTree = SOURCE_ROOT; };
 		A7000000000000000000F006 /* ImportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImportView.swift; sourceTree = "<group>"; };
+		A7000000000000000000F008 /* CameraRemoteView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraRemoteView.swift; sourceTree = "<group>"; };
 		A7000000000000000000F004 /* A7iii.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = A7iii.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A7000000000000000000F007 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -41,6 +43,7 @@
 			children = (
 				A7000000000000000000F001 /* A7iiiApp.swift */,
 				A7000000000000000000F006 /* ImportView.swift */,
+				A7000000000000000000F008 /* CameraRemoteView.swift */,
 				A7000000000000000000F007 /* Assets.xcassets */,
 				A7000000000000000000E003 /* Shared */,
 				A7000000000000000000E002 /* Products */,
@@ -134,6 +137,7 @@
 				A7000000000000000000B003 /* PropInfo.swift in Sources */,
 				A7000000000000000000B004 /* PTPIP.swift in Sources */,
 				A7000000000000000000B005 /* ImportView.swift in Sources */,
+				A7000000000000000000B007 /* CameraRemoteView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

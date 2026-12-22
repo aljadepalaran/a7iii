@@ -37,7 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         camera.onStatus = { [status] in status.stringValue = $0; print($0) }
         camera.onFrame = { [preview] in preview.image = $0 }
         camera.onNotFound = { [status] in
-            status.stringValue = "No camera found. Quit, connect the camera by USB (PC Remote) or join its Wi-Fi, then open the app again."
+            status.stringValue += " Quit, connect the camera by USB (PC Remote) or join its Wi-Fi, then open the app again."
         }
         camera.start()
     }
