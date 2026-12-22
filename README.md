@@ -19,7 +19,9 @@ If the camera saves to the PC (Still Img. Save Dest. = PC only, or PC + camera),
 ## iOS app
 `iOS/A7iii.xcodeproj`: opens on a menu; nothing connects to the camera until you pick a screen, and leaving it disconnects.
 - **Live View** (`iOS/A7iiiApp.swift`): looks for the camera on USB or on the camera's Wi-Fi (PTP-IP to 192.168.122.1:15740)
-  and shows live view with the camera's settings at the bottom. Needs USB Connection = PC Remote; it says so if the camera is in Mass Storage or MTP.
+  and shows live view with the camera's settings at the bottom. On iPad (`iOS/LivePreviewView.swift`) it also shows a histogram, the exposure meter and
+  every setting the camera reports, read-only. Sony's protocol has no level gauge or focal length, so those can't be shown; Picture Profile shows "--"
+  unless the camera reports it (Sony doesn't list it for the A7 III). Needs USB Connection = PC Remote; it says so if the camera is in Mass Storage or MTP.
 - **Camera Remote** (`iOS/CameraRemoteView.swift`): iPad only, same connection as Live View; the controls appear once the camera is connected. Changes shutter, aperture, ISO, exposure compensation,
   white balance and focus mode, sets the focus point and takes photos. The choices are the lists the camera reports, so they follow the lens and mode.
   Tapping the focus point only works if the camera lists AF Area Position (0xD2DC); shots left and the M-mode meter show "--" if it doesn't report them.

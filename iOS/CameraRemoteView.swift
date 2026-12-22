@@ -21,33 +21,19 @@ enum Setting: String, CaseIterable {
 struct CameraRemoteView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
-    @Environment(\.dismiss) private var dismiss
     @State private var model = LiveViewModel()
     @State private var selected = Setting.shutter
     @State private var focusPoint: UnitPoint?  // fraction of the image, so it survives rotation; the camera doesn't report its own
-    @State private var histogram = Histogram()
-    @State private var histogramDate = Date.distantPast
     @State private var blackout = false
 
-    private var connected: Bool { !model.props.isEmpty }
-    private var manualFocus: Bool { value(0x500A) == 1 }
+    private var manualFocus: Bool { model.value(0x500A) == 1 }
     private var canMoveFocus: Bool { model.canSetFocusPoint && !manualFocus }
-
-    private func value(_ code: UInt16) -> Int64? { model.props[code]?.value }
-    private func text(_ code: UInt16) -> String { value(code).map { valueText(code, $0) } ?? "--" }
 
     /// What the camera accepts for a setting right now; empty if it can't be changed.
     private func options(_ setting: Setting) -> [Int64] {
         guard let p = model.props[setting.code], p.isEnabled == 1 else { return [] }
         // The ISO list also has Multi Frame NR variants, marked in the top byte.
         return setting == .iso ? p.options.filter { $0 >> 24 == 0 } : p.options
-    }
-
-    /// Stops over or under the camera's metering. nil if it doesn't say, e.g. in M with a fixed ISO on the A7 III.
-    private var ev: Double? {
-        if let metered = value(0xD1B5) { return Double(metered) / 1000 }  // Metered Manual Level
-        if value(0x500E) == 1, let iso = value(0xD21E), iso & 0xFFFFFF != 0xFFFFFF { return nil }
-        return value(0x5010).map { Double($0) / 1000 }
     }
 
     // Same check as the menu: both are regular only on iPad-sized windows.
@@ -65,20 +51,10 @@ struct CameraRemoteView: View {
             ContentUnavailableView("Under Construction", systemImage: "hammer",
                                    description: Text("Camera Remote is only on iPad for now."))
                 .navigationTitle("Camera Remote")
-        } else if connected {
+        } else if model.connected {
             remote
-        } else if let problem = model.problem {
-            ContentUnavailableView("Wrong USB mode", systemImage: "cable.connector", description: Text(problem))
-                .navigationTitle("Camera Remote")
-        } else if model.notFound {
-            NoCameraView(message: model.status).navigationTitle("Camera Remote")
         } else {
-            VStack(spacing: 16) {
-                ProgressView().controlSize(.large)
-                Text(model.status).multilineTextAlignment(.center)
-            }
-            .padding(24)
-            .navigationTitle("Camera Remote")
+            CameraStatusView(model: model).navigationTitle("Camera Remote")
         }
     }
 
@@ -87,18 +63,7 @@ struct CameraRemoteView: View {
             let size = geometry.size
             if size.width > size.height { landscape(size) } else { portrait(size) }
         }
-        .ignoresSafeArea(edges: .top)
-        .background(.black)
-        .dynamicTypeSize(...DynamicTypeSize.xxLarge)  // the strips have fixed heights
-        .toolbar(.hidden, for: .navigationBar)
-        .persistentSystemOverlays(.hidden)
-        .statusBarHidden()
-        .onChange(of: model.image) { _, image in
-            // Frames come at up to 30 a second; the histogram needs far fewer.
-            guard let image, Date().timeIntervalSince(histogramDate) > 0.2 else { return }
-            histogramDate = Date()
-            histogram = Histogram(image)
-        }
+        .cameraScreen()
     }
 
     // MARK: Layouts
@@ -111,9 +76,9 @@ struct CameraRemoteView: View {
             }
             .frame(width: size.width * 0.8)
             VStack(alignment: .leading, spacing: 28) {
-                connection
-                histogramPanel.frame(height: 150)
-                meter
+                ConnectionLabel(model: model)
+                HistogramPanel(image: model.image).frame(height: 150)
+                ExposureMeter(ev: model.ev)
                 status
                 Spacer(minLength: 0)
                 shutterButton.frame(maxWidth: .infinity)
@@ -129,11 +94,11 @@ struct CameraRemoteView: View {
             controls(columns: 3, width: size.width).frame(height: 270)
             HStack(alignment: .bottom, spacing: 32) {
                 VStack(alignment: .leading, spacing: 20) {
-                    histogramPanel.frame(maxHeight: 180)
-                    meter
+                    HistogramPanel(image: model.image).frame(maxHeight: 180)
+                    ExposureMeter(ev: model.ev)
                 }
                 VStack(alignment: .leading, spacing: 20) {
-                    connection
+                    ConnectionLabel(model: model)
                     status
                     Spacer(minLength: 0)
                     shutterButton.frame(maxWidth: .infinity, alignment: .trailing)
@@ -148,7 +113,7 @@ struct CameraRemoteView: View {
 
     private var preview: some View {
         Group {
-            if let image = model.image, connected { Image(uiImage: image).resizable() } else { Color(white: 0.05) }
+            if let image = model.image, model.connected { Image(uiImage: image).resizable() } else { Color(white: 0.05) }
         }
             .overlay { if blackout { Color.black } }
             .overlay {
@@ -180,19 +145,13 @@ struct CameraRemoteView: View {
             .accessibilityValue("Focus point \(focusText)")
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .overlay(alignment: .topLeading) {
-                Button { dismiss() } label: {
-                    Image(systemName: "chevron.left").font(.title3.weight(.semibold)).frame(width: 48, height: 48)
-                }
-                .foregroundStyle(.white)
-                .background(.black.opacity(0.5), in: .circle)
-                .padding(16)
-                .accessibilityLabel("Back to menu")
+                BackToMenuButton()
             }
     }
 
     private var focusText: String {
         if manualFocus { return "Off in MF" }
-        guard canMoveFocus else { return connected ? "Not supported" : "--" }
+        guard canMoveFocus else { return model.connected ? "Not supported" : "--" }
         guard let focusPoint else { return "Tap image to set" }
         return "\(Int((focusPoint.x * 100).rounded()))% × \(Int((focusPoint.y * 100).rounded()))%"
     }
@@ -202,14 +161,14 @@ struct CameraRemoteView: View {
     private func controls(columns: Int, width: CGFloat) -> some View {
         VStack(spacing: 8) {
             ValueDial(setting: selected, options: options(selected),
-                      value: Binding(get: { value(selected.code) }, set: { if let new = $0 { model.set(selected.code, to: new) } }), width: width)
+                      value: Binding(get: { model.value(selected.code) }, set: { if let new = $0 { model.set(selected.code, to: new) } }), width: width)
                 .id(selected)  // a fresh dial starts centered on that setting's value
             LazyVGrid(columns: Array(repeating: GridItem(spacing: 8), count: columns), spacing: 8) {
                 ForEach(Setting.allCases, id: \.self) { setting in
                     Button { selected = setting } label: {
                         VStack(spacing: 2) {
                             Text(setting.rawValue).font(.footnote).foregroundStyle(.secondary)
-                            Text(text(setting.code))
+                            Text(model.text(setting.code))
                                 .font(.title2.weight(.semibold)).fontWidth(.condensed).monospacedDigit()
                                 .foregroundStyle(setting == selected ? Color.orange : .white)
                         }
@@ -229,69 +188,12 @@ struct CameraRemoteView: View {
 
     // MARK: Data
 
-    private var connection: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(connected ? "Connected" : "Not connected").font(.headline)
-            Text(model.status).font(.footnote).foregroundStyle(.secondary).lineLimit(3)
-        }
-    }
-
-    private var histogramPanel: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HistogramShape(bins: histogram.bins)
-                .fill(Color(white: 0.8))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color(white: 0.1))
-            HStack {
-                Text("Shadows \(histogram.shadows, format: .percent.precision(.fractionLength(0)))")
-                Spacer()
-                Text("Highlights \(histogram.highlights, format: .percent.precision(.fractionLength(0)))")
-            }
-            .font(.caption).monospacedDigit().foregroundStyle(.secondary)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Histogram, clipped shadows and highlights")
-    }
-
-    private var meter: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            row("Exposure", ev.map { evText($0) + " EV" } ?? "--")
-            GeometryReader { geometry in
-                let step = geometry.size.width / 18  // −3 to +3 in thirds
-                ForEach(0..<19) { i in
-                    Rectangle()
-                        .fill(Color(white: i % 3 == 0 ? 0.8 : 0.4))
-                        .frame(width: i == 9 ? 3 : 1, height: i % 3 == 0 ? 14 : 8)
-                        .position(x: CGFloat(i) * step, y: 8)
-                }
-                if let ev {
-                    Image(systemName: "arrowtriangle.up.fill")
-                        .font(.caption).foregroundStyle(.orange)
-                        .position(x: (min(max(ev, -3), 3) * 3 + 9) * step, y: 24)
-                        .animation(.snappy(duration: 0.2), value: ev)
-                }
-            }
-            .frame(height: 32)
-            .accessibilityHidden(true)
-        }
-    }
-
     private var status: some View {
         VStack(spacing: 10) {
-            row("Focus point", focusText)
-            row("Shots left", text(0xD249))
-            row("Battery", value(0xD218).flatMap { $0 >= 0 ? "\($0)%" : nil } ?? "--")
+            InfoRow("Focus point", focusText)
+            InfoRow("Shots left", model.text(0xD249))
+            BatteryRow(model: model)
         }
-    }
-
-    private func row(_ title: String, _ value: String) -> some View {
-        HStack {
-            Text(title).foregroundStyle(.secondary)
-            Spacer()
-            Text(value).monospacedDigit()
-        }
-        .font(.subheadline)
-        .accessibilityElement(children: .combine)
     }
 
     private var shutterButton: some View {
@@ -308,7 +210,7 @@ struct CameraRemoteView: View {
                 .frame(width: 104, height: 104)
         }
         .buttonStyle(ShutterButtonStyle())
-        .disabled(blackout || !connected)
+        .disabled(blackout || !model.connected)
         .accessibilityLabel("Take photo")
     }
 }
@@ -400,7 +302,7 @@ private struct FocusFrame: Shape {
     }
 }
 
-private struct HistogramShape: Shape {
+struct HistogramShape: Shape {
     let bins: [Double]  // 0...1
     func path(in r: CGRect) -> Path {
         var p = Path()

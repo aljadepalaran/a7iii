@@ -99,12 +99,16 @@ struct MenuLabelStyle: LabelStyle {
 
 /// Live view: looks for the camera on USB or on the camera's Wi-Fi, then shows its live view and settings.
 struct LiveView: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var model = LiveViewModel()
 
     var body: some View {
         ZStack(alignment: .bottom) {
             Color.black.ignoresSafeArea()
-            if let problem = model.problem {
+            if horizontalSizeClass == .regular && verticalSizeClass == .regular {  // iPad, same check as the menu
+                LivePreviewView(model: model)
+            } else if let problem = model.problem {
                 ContentUnavailableView("Wrong USB mode", systemImage: "cable.connector", description: Text(problem))
             } else if model.notFound {
                 NoCameraView(message: model.status)
@@ -169,6 +173,17 @@ final class LiveViewModel {
     var props: [UInt16: PropInfo] = [:]  // empty until the camera is connected
     private let camera = SonyCamera()
     private var started = false
+
+    var connected: Bool { !props.isEmpty }
+    func value(_ code: UInt16) -> Int64? { props[code]?.value }
+    func text(_ code: UInt16) -> String { value(code).map { valueText(code, $0) } ?? "--" }
+
+    /// Stops over or under the camera's metering. nil if it doesn't say, e.g. in M with a fixed ISO on the A7 III.
+    var ev: Double? {
+        if let metered = value(0xD1B5) { return Double(metered) / 1000 }  // Metered Manual Level
+        if value(0x500E) == 1, let iso = value(0xD21E), iso & 0xFFFFFF != 0xFFFFFF { return nil }
+        return value(0x5010).map { Double($0) / 1000 }
+    }
 
     func start() {
         guard !started else { return }
