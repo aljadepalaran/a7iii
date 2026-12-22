@@ -7,26 +7,96 @@ enum Screen { case liveView, cameraRemote, importPhotos }
 struct A7iiiApp: App {
     var body: some Scene {
         WindowGroup {
-            NavigationStack {
-                List {
-                    NavigationLink(value: Screen.liveView) { Label("Live View", systemImage: "camera.viewfinder") }
-                    NavigationLink(value: Screen.cameraRemote) { Label("Camera Remote", systemImage: "camera.badge.ellipsis") }
-                    NavigationLink(value: Screen.importPhotos) { Label("Import Photos", systemImage: "square.and.arrow.down") }
-                }
-                .navigationTitle("A7iii")
-                .navigationDestination(for: Screen.self) { screen in
-                    switch screen {
-                    case .liveView: LiveView()
-                    case .cameraRemote:
-                        ContentUnavailableView("Under Construction", systemImage: "hammer",
-                                               description: Text("Camera Remote isn't ready yet."))
-                            .navigationTitle("Camera Remote")
-                    case .importPhotos: ImportView()
+            MenuView()
+                .preferredColorScheme(.dark)
+        }
+    }
+}
+
+struct MenuView: View {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                // Both are regular only on iPad-sized windows; large iPhones in landscape are compact vertically.
+                if horizontalSizeClass == .regular && verticalSizeClass == .regular {
+                    largeMenu
+                } else {
+                    List {
+                        Section { links } header: {
+                            // Smaller in landscape, so the menu still fits below it.
+                            logo(width: verticalSizeClass == .compact ? 96 : 160)
+                                .frame(maxWidth: .infinity)
+                                .padding(.top, verticalSizeClass == .compact ? 0 : 48)
+                                .padding(.bottom, verticalSizeClass == .compact ? 16 : 48)
+                        }
                     }
                 }
             }
-            .preferredColorScheme(.dark)
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationTitle("A7iii")
+            .navigationDestination(for: Screen.self) { screen in
+                switch screen {
+                case .liveView: LiveView()
+                case .cameraRemote:
+                    ContentUnavailableView("Under Construction", systemImage: "hammer",
+                                           description: Text("Camera Remote isn't ready yet."))
+                        .navigationTitle("Camera Remote")
+                case .importPhotos: ImportView()
+                }
+            }
         }
+    }
+
+    @ViewBuilder private var links: some View {
+        NavigationLink(value: Screen.liveView) { Label("Live View", systemImage: "camera.viewfinder") }
+        NavigationLink(value: Screen.cameraRemote) { Label("Camera Remote", systemImage: "camera.badge.ellipsis") }
+        NavigationLink(value: Screen.importPhotos) { Label("Import Photos", systemImage: "square.and.arrow.down") }
+    }
+
+    /// The logo and menu are centered together, so the menu sits a little below the middle. Scrolls if large text doesn't fit.
+    private var largeMenu: some View {
+        GeometryReader { geometry in
+            ScrollView {
+                VStack(spacing: 64) {
+                    logo(width: 220)
+                    VStack(spacing: 16) { links }
+                        .labelStyle(MenuLabelStyle())
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.roundedRectangle(radius: 16))
+                        .padding(24)
+                        .frame(maxWidth: 480)
+                        .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 32))
+                }
+                .padding(32)
+                .frame(maxWidth: .infinity, minHeight: geometry.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+
+    private func logo(width: CGFloat) -> some View {
+        Image("Logo")
+            .resizable()
+            .scaledToFit()
+            .frame(width: width)
+            .clipShape(.rect(cornerRadius: width * 0.22))
+            .accessibilityLabel("A7 III")
+    }
+}
+
+/// Fixed-width icons, so the titles line up across the buttons.
+struct MenuLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 16) {
+            configuration.icon.foregroundStyle(.tint).frame(width: 40)
+            configuration.title.foregroundStyle(.white)
+            Spacer()
+        }
+        .font(.title3)
+        .padding(.vertical, 12)
     }
 }
 
